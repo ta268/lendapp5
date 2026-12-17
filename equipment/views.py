@@ -9,7 +9,6 @@ from .models import Equipment, Loan
 
 #4で追加
 from django.contrib import messages
-from django.http import JsonResponse
 
 # 一覧（ログイン不要）
 def equipment_list(request):
@@ -100,51 +99,3 @@ def equipment_return(request, pk):
 def my_loans(request):
     loans = Loan.objects.filter(borrower=request.user).select_related("equipment")
     return render(request, "equipment/my_loans.html", {"loans": loans})
-
-
-# ---- JSON API（HTML ではなく、データだけを返す） ----
-JSON_OPTIONS = {"ensure_ascii": False}  # 日本語をそのまま表示する
-
-def _to_dict(item):
-    loan = item.current_loan
-    return {
-        "id": item.pk,
-        "name": item.name,
-        "location": item.location,
-        "category": item.category.name if item.category else None,
-        "status": item.status,
-        "borrower": loan.borrower.username if loan else None,
-        "due_date": loan.due_date.isoformat() if loan else None,
-    }
-
-def api_equipment_list(request):
-    items = Equipment.objects.select_related("category")
-    data = {"count": items.count(), "results": [_to_dict(i) for i in items]}
-    return JsonResponse(data, json_dumps_params=JSON_OPTIONS)
-
-
-def api_equipment_detail(request, pk):
-    item = Equipment.objects.filter(pk=pk).first()
-    if item is None:
-        return JsonResponse(
-            {"error": "見つかりません"}, status=404, json_dumps_params=JSON_OPTIONS
-        )
-    return JsonResponse(_to_dict(item), json_dumps_params=JSON_OPTIONS)
-
-
-def api_my_loans(request):
-    if not request.user.is_authenticated:
-        return JsonResponse(
-            {"error": "ログインが必要です"}, status=403, json_dumps_params=JSON_OPTIONS
-        )
-    loans = Loan.objects.filter(borrower=request.user).select_related("equipment")
-    results = [
-        {
-            "id": loan.pk,
-            "equipment": loan.equipment.name,
-            "due_date": loan.due_date.isoformat(),
-            "returned": loan.returned_at is not None,
-        }
-        for loan in loans
-    ]
-    return JsonResponse({"results": results}, json_dumps_params=JSON_OPTIONS)

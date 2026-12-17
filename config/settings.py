@@ -42,11 +42,14 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
+    'corsheaders',
     'equipment',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -130,3 +133,15 @@ MAILERS = {
 # ログイン・ログアウト後の移動先
 LOGIN_REDIRECT_URL = 'equipment:list'
 LOGOUT_REDIRECT_URL = 'equipment:list'
+
+REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 10,  # 1ページ10件
+    "DEFAULT_PERMISSION_CLASSES": [
+        # 読むのは誰でも、書くのはログイン中だけ
+        "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+    ],
+}
+
+CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+CORS_ALLOW_CREDENTIALS = True  # Cookie を使う呼び出しも許可する
