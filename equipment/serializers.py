@@ -1,6 +1,12 @@
 from rest_framework import serializers
 
-from .models import Equipment, Loan
+from .models import Category, Equipment, Loan
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ["id", "name"]
 
 
 class EquipmentSerializer(serializers.ModelSerializer):
@@ -30,7 +36,17 @@ class EquipmentSerializer(serializers.ModelSerializer):
 
 class LoanSerializer(serializers.ModelSerializer):
     equipment_name = serializers.CharField(source="equipment.name", read_only=True)
+    borrower_name = serializers.CharField(source="borrower.username", read_only=True)
 
     class Meta:
         model = Loan
-        fields = ["id", "equipment", "equipment_name", "borrowed_at", "due_date", "returned_at"]
+        fields = [
+            "id",
+            "equipment",
+            "equipment_name",
+            "borrower",
+            "borrower_name",
+            "borrowed_at",
+            "due_date",
+            "returned_at",
+        ]

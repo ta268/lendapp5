@@ -1,28 +1,46 @@
 from datetime import timedelta
 
 from django.utils import timezone
-from rest_framework import permissions, viewsets
+from rest_framework import filters, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.routers import DefaultRouter
 
-from .models import Equipment, Loan
-from .serializers import EquipmentSerializer, LoanSerializer
+from .models import Category, Equipment, Loan
+from .serializers import CategorySerializer, EquipmentSerializer, LoanSerializer
+
+
+class CategoryViewSet(viewsets.ModelViewSet):
+    queryset = Category.objects.order_by("id")
+    serializer_class = CategorySerializer
 
 
 class EquipmentViewSet(viewsets.ModelViewSet):
     queryset = Equipment.objects.select_related("category")
     serializer_class = EquipmentSerializer
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name", "location", "category__name"]
 
     @action(detail=True, methods=["post"])  # /api/equipment/1/lend/
     def lend(self, request, pk=None):
         item = self.get_object()
         if item.status != "available":
             return Response({"detail": "すでに貸出中です"}, status=400)
+
+        raw_days = request.data.get("days", 7)
+        if isinstance(raw_days, (bool, float)):
+            return Response({"detail": "貸出日数は1〜14の整数で指定してください"}, status=400)
+        try:
+            days = int(raw_days)
+        except (TypeError, ValueError):
+            return Response({"detail": "貸出日数は1〜14の整数で指定してください"}, status=400)
+        if not (1 <= days <= 14):
+            return Response({"detail": "貸出日数は1〜14日で指定してください"}, status=400)
+
         Loan.objects.create(
             equipment=item,
             borrower=request.user,
-            due_date=timezone.localdate() + timedelta(days=7),
+            due_date=timezone.localdate() + timedelta(days=days),
         )
         item.status = "lent"
         item.save()
@@ -48,9 +66,35 @@ class MyLoanViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.IsAuthenticated]  # ログイン必須
 
     def get_queryset(self):
-        return Loan.objects.filter(borrower=self.request.user).select_related("equipment")
+        qs = Loan.objects.filter(borrower=self.request.user).select_related(
+            "equipment", "borrower"
+        )
+        returned = self.request.query_params.get("returned")
+        if returned is not None:
+            if returned.lower() == "false":
+                qs = qs.filter(returned_at__isnull=True)
+            elif returned.lower() == "true":
+                qs = qs.filter(returned_at__isnull=False)
+        return qs
+
+
+class OverdueLoanViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = LoanSerializer
+    permission_classes = [permissions.IsAdminUser]  # スタッフ専用
+
+    def get_queryset(self):
+        return (
+            Loan.objects.filter(
+                returned_at__isnull=True,
+                due_date__lt=timezone.localdate(),
+            )
+            .select_related("equipment", "borrower")
+            .order_by("due_date")
+        )
 
 
 router = DefaultRouter()
+router.register("categories", CategoryViewSet, basename="category")
 router.register("equipment", EquipmentViewSet, basename="equipment")
 router.register("my-loans", MyLoanViewSet, basename="my-loan")
+router.register("overdue-loans", OverdueLoanViewSet, basename="overdue-loan")
